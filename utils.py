@@ -210,3 +210,4 @@ def convert_image_to_bytes(image: Image.Image, img_format: str = "PNG") -> bytes
     buffer = io.BytesIO()
     image.save(buffer, format=img_format, optimize=True)
     return buffer.getvalue()
+

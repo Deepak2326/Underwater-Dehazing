@@ -282,3 +282,4 @@ This project is open-source and distributed under the [MIT License](LICENSE).
 ---
 
 **AquaClear AI** | *Powered by Deep Learning & Computer Vision*
+
