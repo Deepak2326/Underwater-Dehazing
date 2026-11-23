@@ -1,6 +1,6 @@
 """
 AquaClear AI – Underwater Image Dehazing Using CNN
-Main Streamlit Application
+Main Streamlit Application (v2 Enhanced)
 """
 
 import streamlit as st
@@ -14,7 +14,7 @@ st.set_page_config(
     page_title="AquaClear AI – Underwater Image Dehazing",
     page_icon="🌊",
     layout="wide",
-    initial_sidebar_state="collapsed",
+    initial_sidebar_state="expanded",
 )
 
 # ==========================================
@@ -24,7 +24,7 @@ st.markdown(
     """
     <style>
     /* Google Fonts */
-    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
     html, body, [class*="css"] {
         font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -36,7 +36,7 @@ st.markdown(
         color: #e2e8f0;
     }
 
-    /* Hide standard Streamlit header and footer */
+    /* Header & footer overrides */
     header[data-testid="stHeader"] {
         background-color: transparent !important;
     }
@@ -56,7 +56,7 @@ st.markdown(
     }
     .glass-card:hover {
         border-color: rgba(0, 242, 254, 0.35);
-        box-shadow: 0 14px 35px -8px rgba(0, 242, 254, 0.12);
+        box-shadow: 0 14px 35px -8px rgba(0, 242, 254, 0.15);
     }
 
     /* Badges */
@@ -72,6 +72,18 @@ st.markdown(
         color: #00f2fe;
         border: 1px solid rgba(0, 242, 254, 0.3);
         margin-bottom: 12px;
+    }
+
+    .badge-v2 {
+        display: inline-block;
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        padding: 3px 10px;
+        border-radius: 6px;
+        background: linear-gradient(135deg, rgba(16, 185, 129, 0.2), rgba(6, 182, 212, 0.2));
+        color: #34d399;
+        border: 1px solid rgba(16, 185, 129, 0.4);
     }
 
     .badge-subtle {
@@ -107,7 +119,7 @@ st.markdown(
         font-size: 0.95rem;
         line-height: 1.6;
         color: #cbd5e1;
-        max-width: 820px;
+        max-width: 840px;
     }
 
     /* Metric pill boxes */
@@ -122,12 +134,12 @@ st.markdown(
     }
     .metric-value {
         font-family: 'JetBrains Mono', monospace;
-        font-size: 1.25rem;
+        font-size: 1.22rem;
         font-weight: 700;
         color: #00f2fe;
     }
     .metric-label {
-        font-size: 0.78rem;
+        font-size: 0.76rem;
         color: #94a3b8;
         text-transform: uppercase;
         letter-spacing: 0.05em;
@@ -237,12 +249,10 @@ st.markdown(
         color: #fca5a5 !important;
     }
 
-    /* File Uploader styling */
-    div[data-testid="stFileUploader"] {
-        border-radius: 12px;
-        background: rgba(10, 25, 48, 0.45);
-        border: 1px dashed rgba(0, 242, 254, 0.3);
-        padding: 16px;
+    /* Sidebar container styling */
+    [data-testid="stSidebar"] {
+        background-color: #07162c !important;
+        border-right: 1px solid rgba(0, 242, 254, 0.15);
     }
 
     /* Footer styling */
@@ -278,10 +288,12 @@ if "uploaded_filename" not in st.session_state:
     st.session_state["uploaded_filename"] = None
 if "uploader_key" not in st.session_state:
     st.session_state["uploader_key"] = 0
+if "active_model_key" not in st.session_state:
+    st.session_state["active_model_key"] = "v2"
 
 
 def reset_app():
-    """Resets the application session state to process another image."""
+    """Resets session state to process another image."""
     st.session_state["original_image"] = None
     st.session_state["original_size"] = None
     st.session_state["enhanced_image"] = None
@@ -292,12 +304,60 @@ def reset_app():
 
 
 # ==========================================
-# Load Model Resource
+# Sidebar: Model Configuration
+# ==========================================
+with st.sidebar:
+    st.markdown("### Model Configuration")
+    st.markdown(
+        "<div style='font-size: 0.85rem; color: #94a3b8; margin-bottom: 12px;'>"
+        "Select the deep learning engine for underwater dehazing:"
+        "</div>",
+        unsafe_allow_html=True,
+    )
+
+    model_options = list(utils.AVAILABLE_MODELS.keys())
+    model_labels = {
+        "v2": "AquaClear v2 (Residual U-Net — 256px)",
+        "v1": "AquaClear v1 (Autoencoder — 128px)",
+    }
+
+    selected_model_key = st.radio(
+        "Active Model",
+        options=model_options,
+        format_func=lambda k: model_labels.get(k, k),
+        index=0,
+        help="v2 uses a Residual U-Net trained with composite loss and 256x256 resolution.",
+    )
+
+    # Invalidate cached output if user switches models
+    if selected_model_key != st.session_state["active_model_key"]:
+        st.session_state["active_model_key"] = selected_model_key
+        st.session_state["enhanced_image"] = None
+        st.session_state["inference_time"] = None
+
+    active_meta = utils.AVAILABLE_MODELS[st.session_state["active_model_key"]]
+
+    st.markdown("---")
+    st.markdown(f"**Engine:** `{active_meta['name']}`")
+    st.markdown(f"**Architecture:** {active_meta['architecture']}")
+    st.markdown(f"**Inference Grid:** `{active_meta['resolution_label']}`")
+    st.markdown(f"**Optimization:** {active_meta['loss_type']}")
+    st.markdown("---")
+    st.markdown(
+        "<div style='font-size: 0.8rem; color: #64748b; line-height: 1.5;'>"
+        "AquaClear v2 features skip connections and a residual formulation "
+        "(<code>Input + &Delta;I</code>) to protect fine structural edges while restoring color fidelity."
+        "</div>",
+        unsafe_allow_html=True,
+    )
+
+# ==========================================
+# Load Selected Model
 # ==========================================
 model = None
 model_load_error = None
 try:
-    model = utils.load_dehazing_model()
+    model = utils.load_dehazing_model(st.session_state["active_model_key"])
 except Exception as err:
     model_load_error = str(err)
 
@@ -306,26 +366,29 @@ except Exception as err:
 # Header & Hero Section
 # ==========================================
 st.markdown(
-    """
+    f"""
     <div class="glass-card">
-        <div class="badge-tag">AquaClear AI • Deep Learning Suite</div>
+        <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 12px;">
+            <span class="badge-tag" style="margin-bottom: 0;">AquaClear AI • Deep Learning Suite</span>
+            <span class="badge-v2">v2 Residual U-Net Active</span>
+        </div>
         <div class="hero-title">AquaClear AI</div>
         <div class="hero-tagline">Bringing Clarity to the Underwater World.</div>
         <div class="hero-desc">
-            Transform hazy, low-visibility underwater imagery into clear, color-balanced visuals. 
-            Powered by a specialized <strong>Convolutional Neural Network (CNN)</strong> trained on benchmark 
-            underwater datasets to mitigate optical scattering, color distortion, and water turbidity.
+            Transform hazy, low-visibility underwater imagery into vibrant, color-balanced visuals. 
+            Powered by an advanced <strong>Residual U-Net CNN</strong> ({active_meta['resolution_label']}) 
+            with multi-scale skip connections and composite perceptual loss, trained on the 
+            <strong>UIEB benchmark</strong> to neutralize water scattering and turbidity.
         </div>
     </div>
     """,
     unsafe_allow_html=True,
 )
 
-# Show model loading error if present
 if model_load_error:
     st.error(
         f"**Model Initialization Error:** {model_load_error}\n\n"
-        "Ensure `underwater_dehazing.keras` is located in the application root directory."
+        "Ensure the model file is available in the application root directory."
     )
 
 # ==========================================
@@ -352,22 +415,19 @@ with upload_col1:
         "Choose an underwater image",
         type=["jpg", "jpeg", "png"],
         key=f"uploader_{st.session_state['uploader_key']}",
-        help="Supported formats: JPG, JPEG, PNG. RGB conversion will be applied automatically.",
+        help="Supported formats: JPG, JPEG, PNG. Automatic EXIF rotation and RGB conversion applied.",
         label_visibility="collapsed",
     )
 
     if uploaded_file is not None:
         try:
-            # Check if this is a newly uploaded file
             if st.session_state.get("uploaded_filename") != uploaded_file.name:
                 valid_img, img_dims = utils.validate_and_open_image(uploaded_file)
                 st.session_state["original_image"] = valid_img
                 st.session_state["original_size"] = img_dims
                 st.session_state["uploaded_filename"] = uploaded_file.name
-                # Invalidate previous enhancement if a new image was uploaded
                 st.session_state["enhanced_image"] = None
                 st.session_state["inference_time"] = None
-
         except ValueError as val_err:
             st.error(f"**Image Error:** {str(val_err)}")
             st.session_state["original_image"] = None
@@ -383,12 +443,12 @@ with upload_col2:
         st.markdown(
             f"""
             <div style="background: rgba(13, 32, 64, 0.5); border: 1px solid rgba(0, 242, 254, 0.15); border-radius: 12px; padding: 14px 18px; margin-bottom: 14px;">
-                <div style="font-size: 0.85rem; color: #94a3b8;">Original File Details</div>
+                <div style="font-size: 0.85rem; color: #94a3b8;">Uploaded File Details</div>
                 <div style="font-size: 0.95rem; font-weight: 600; color: #f8fafc; margin-top: 2px;">
                     {st.session_state['uploaded_filename']}
                 </div>
                 <div style="font-size: 0.85rem; color: #38bdf8; margin-top: 4px;">
-                    Dimensions: <strong>{w} × {h} px</strong> • Mode: <strong>RGB</strong>
+                    Canvas: <strong>{w} × {h} px</strong> • Engine: <strong>{active_meta['name']}</strong>
                 </div>
             </div>
             """,
@@ -400,12 +460,13 @@ with upload_col2:
             if model is None:
                 st.error("Cannot run inference because the model is not loaded.")
             else:
-                with st.spinner("Dehazing image with AquaClear CNN..."):
+                with st.spinner(f"Dehazing image with {active_meta['name']}..."):
                     try:
                         enhanced_img, elapsed = utils.dehaze_image(
                             model=model,
                             image=st.session_state["original_image"],
                             original_size=st.session_state["original_size"],
+                            target_size=active_meta["target_size"],
                         )
                         st.session_state["enhanced_image"] = enhanced_img
                         st.session_state["inference_time"] = elapsed
@@ -422,21 +483,18 @@ if st.session_state["original_image"] is not None and st.session_state["enhanced
 
     st.markdown(
         """
-        <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 18px;">
-            <div>
-                <h3 style="color: #f1f5f9; font-size: 1.45rem; font-weight: 700; margin-bottom: 4px;">
-                    Dehazing Results
-                </h3>
-                <p style="color: #94a3b8; font-size: 0.88rem; margin: 0;">
-                    Side-by-side comparison between the uploaded input and the CNN enhanced visual.
-                </p>
-            </div>
+        <div style="margin-bottom: 18px;">
+            <h3 style="color: #f1f5f9; font-size: 1.45rem; font-weight: 700; margin-bottom: 4px;">
+                Dehazing Results
+            </h3>
+            <p style="color: #94a3b8; font-size: 0.88rem; margin: 0;">
+                Side-by-side comparison between the raw underwater capture and the AI-enhanced visual.
+            </p>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
-    # Metrics display row
     orig_w, orig_h = st.session_state["original_size"]
     inf_sec = st.session_state["inference_time"]
     inf_ms = inf_sec * 1000.0
@@ -447,17 +505,17 @@ if st.session_state["original_image"] is not None and st.session_state["enhanced
             f"""
             <div class="metric-box">
                 <span class="metric-value">{orig_w} × {orig_h}</span>
-                <span class="metric-label">Original Dimensions</span>
+                <span class="metric-label">Original Canvas Size</span>
             </div>
             """,
             unsafe_allow_html=True,
         )
     with met_col2:
         st.markdown(
-            """
+            f"""
             <div class="metric-box">
-                <span class="metric-value">128 × 128</span>
-                <span class="metric-label">CNN Feature Grid</span>
+                <span class="metric-value">{active_meta['resolution_label']}</span>
+                <span class="metric-label">CNN Feature Grid ({active_meta['id'].upper()})</span>
             </div>
             """,
             unsafe_allow_html=True,
@@ -466,8 +524,8 @@ if st.session_state["original_image"] is not None and st.session_state["enhanced
         st.markdown(
             f"""
             <div class="metric-box">
-                <span class="metric-value">{inf_sec:.3f} s <span style="font-size: 0.85rem; color: #94a3b8;">({inf_ms:.1f} ms)</span></span>
-                <span class="metric-label">Processing Time</span>
+                <span class="metric-value">{inf_sec:.3f} s <span style="font-size: 0.82rem; color: #94a3b8;">({inf_ms:.1f} ms)</span></span>
+                <span class="metric-label">Inference Latency</span>
             </div>
             """,
             unsafe_allow_html=True,
@@ -475,7 +533,6 @@ if st.session_state["original_image"] is not None and st.session_state["enhanced
 
     st.markdown("<div style='margin-bottom: 20px;'></div>", unsafe_allow_html=True)
 
-    # Side-by-Side Images
     img_col1, img_col2 = st.columns(2, gap="medium")
 
     with img_col1:
@@ -488,47 +545,39 @@ if st.session_state["original_image"] is not None and st.session_state["enhanced
             """,
             unsafe_allow_html=True,
         )
-        st.image(
-            st.session_state["original_image"],
-            use_container_width=True,
-        )
+        st.image(st.session_state["original_image"], use_container_width=True)
 
     with img_col2:
         st.markdown(
-            """
+            f"""
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
                 <span style="font-weight: 600; color: #00f2fe; font-size: 0.95rem;">AI-Enhanced Image</span>
-                <span class="badge-tag" style="margin-bottom: 0; padding: 2px 8px; font-size: 0.68rem;">AquaClear CNN</span>
+                <span class="badge-v2" style="font-size: 0.68rem;">{active_meta['name']}</span>
             </div>
             """,
             unsafe_allow_html=True,
         )
-        st.image(
-            st.session_state["enhanced_image"],
-            use_container_width=True,
-        )
+        st.image(st.session_state["enhanced_image"], use_container_width=True)
 
-    # Note on resolution
     st.markdown(
-        """
+        f"""
         <div class="note-banner">
-            <strong>Architecture Note:</strong> The neural network generates predictions at 
-            a standard <strong>128 × 128 resolution</strong> before high-quality bicubic interpolation resizes 
-            the result back to original image dimensions. While overall contrast, color constancy, and turbidity 
-            attenuation are restored, resizing does not artificially reconstruct fine details lost to severe underwater scattering.
+            <strong>Architecture Note:</strong> Powered by <strong>{active_meta['name']}</strong>. 
+            The model processes deep spatial representations at <strong>{active_meta['resolution_label']}</strong>, 
+            learning residual color & contrast adjustments (<code>Input + &Delta;I</code>) 
+            while skip connections safeguard sharp scene contours. The output is safely clipped and scaled 
+            to the original resolution via high-fidelity Lanczos resampling.
         </div>
         """,
         unsafe_allow_html=True,
     )
 
-    # Action buttons: Download & Reset
     st.markdown("<div style='margin-top: 24px;'></div>", unsafe_allow_html=True)
     action_col1, action_col2, _ = st.columns([1, 1, 1.5])
 
     with action_col1:
-        # Download enhanced image
         enhanced_bytes = utils.convert_image_to_bytes(st.session_state["enhanced_image"], img_format="PNG")
-        download_name = f"aquaclear_enhanced_{st.session_state['uploaded_filename'].rsplit('.', 1)[0]}.png"
+        download_name = f"aquaclear_{active_meta['id']}_{st.session_state['uploaded_filename'].rsplit('.', 1)[0]}.png"
         st.download_button(
             label="Download Enhanced Image",
             data=enhanced_bytes,
@@ -546,7 +595,6 @@ if st.session_state["original_image"] is not None and st.session_state["enhanced
         )
 
 elif st.session_state["original_image"] is not None and st.session_state["enhanced_image"] is None:
-    # Image uploaded but not enhanced yet: preview original
     st.markdown("<hr style='border: none; border-top: 1px solid rgba(0, 242, 254, 0.15); margin: 24px 0;' />", unsafe_allow_html=True)
     st.markdown(
         """
@@ -594,7 +642,7 @@ with stage_col1:
             <div class="step-number">1</div>
             <div class="step-title">Upload Image</div>
             <div class="step-text">
-                Accepts JPG, JPEG, or PNG formats. The file is validated for integrity, converted to RGB color mode, and original dimensions are cached.
+                Accepts JPG, JPEG, or PNG formats. EXIF orientation is corrected, RGB integrity verified, and original canvas dimensions stored.
             </div>
         </div>
         """,
@@ -603,12 +651,12 @@ with stage_col1:
 
 with stage_col2:
     st.markdown(
-        """
+        f"""
         <div class="step-card">
             <div class="step-number">2</div>
-            <div class="step-title">Image Preprocessing</div>
+            <div class="step-title">Preprocessing</div>
             <div class="step-text">
-                Resized to 128 × 128 px, converted to float32 NumPy array, normalized into [0.0, 1.0], and expanded with a batch dimension to shape (1, 128, 128, 3).
+                Resized to <strong>{active_meta['resolution_label']}</strong>, converted to float32 NumPy array, normalized into [0.0, 1.0], and expanded with a batch dimension.
             </div>
         </div>
         """,
@@ -617,12 +665,12 @@ with stage_col2:
 
 with stage_col3:
     st.markdown(
-        """
+        f"""
         <div class="step-card">
             <div class="step-number">3</div>
             <div class="step-title">CNN Prediction</div>
             <div class="step-text">
-                Passed through the Convolutional Autoencoder network. Encoder layers extract latent features while decoder layers reconstruct clear color spectra.
+                Passed through <strong>{active_meta['name']}</strong>. Residual connections and multi-scale feature maps isolate haze and restore color spectra.
             </div>
         </div>
         """,
@@ -636,7 +684,7 @@ with stage_col4:
             <div class="step-number">4</div>
             <div class="step-title">Enhanced Image</div>
             <div class="step-text">
-                Model output is denormalized to [0, 255], clipped, cast to uint8 RGB, and interpolated back to the original image canvas dimensions.
+                Output is clipped to [0, 1], denormalized to [0, 255] uint8 RGB, and rescaled back to the original image canvas dimensions.
             </div>
         </div>
         """,
@@ -648,30 +696,41 @@ with stage_col4:
 # ==========================================
 st.markdown("<div style='margin-top: 36px;'></div>", unsafe_allow_html=True)
 
-with st.expander("Technical Overview & Model Architecture", expanded=False):
-    arch_col1, arch_col2 = st.columns([1.1, 1], gap="large")
+with st.expander("Technical Overview & Model Architecture Comparison", expanded=False):
+    tab_v2, tab_v1 = st.tabs(["AquaClear v2 (Residual U-Net)", "AquaClear v1 (Autoencoder)"])
 
-    with arch_col1:
+    with tab_v2:
+        arch_col1, arch_col2 = st.columns([1.1, 1], gap="large")
+        with arch_col1:
+            st.markdown(
+                """
+                #### Residual U-Net Architecture (v2)
+                - **Resolution:** $256 \\times 256$ processing resolution (4x pixel density of v1).
+                - **Skip Connections:** Concatenates encoder feature maps directly to decoder layers across scales, preventing structural detail loss.
+                - **Residual Formulation:** The network learns a residual correction field $\\Delta I$. Output is computed as $I_{out} = I_{in} + \\Delta I$, allowing zero-initialized identity baseline.
+                - **Fully Convolutional:** Native support for dynamic spatial dimensions.
+                """
+            )
+        with arch_col2:
+            st.markdown(
+                """
+                #### Composite Loss & Training
+                - **Multi-Component Loss:**
+                  $$\\mathcal{L} = \\mathcal{L}_{\\text{pixel}} + 0.2\\,\\mathcal{L}_{\\text{SSIM}} + 0.05\\,\\mathcal{L}_{\\text{Sobel}} + 0.05\\,\\mathcal{L}_{\\text{color}}$$
+                - **Edge Preservation:** Sobel edge loss penalizes blurring along marine structures and coral boundaries.
+                - **Color Constancy:** Channel-average loss restores suppressed red wavelengths.
+                - **Dataset:** UIEB (Underwater Image Enhancement Benchmark) paired dataset.
+                """
+            )
+
+    with tab_v1:
         st.markdown(
             """
-            #### Convolutional Autoencoder Architecture
-            The underlying dehazing model employs an **Encoder-Decoder Convolutional Neural Network** designed for image-to-image translation:
-            - **Input Layer:** Accepts normalized RGB tensors of shape `(128, 128, 3)`.
-            - **Encoder:** Multiple `Conv2D` layers paired with `MaxPooling2D` downsampling to capture spatial hierarchies and turbidity patterns.
-            - **Bottleneck:** Compact latent representation encapsulating structural underwater scene geometry.
-            - **Decoder:** Symmetric `UpSampling2D` and `Conv2D` transpose blocks that progressively restore resolution and adjust color channels.
-            - **Output Layer:** Final `Conv2D` layer with **Sigmoid** activation producing normalized pixel values bounded in `[0.0, 1.0]`.
-            """
-        )
-
-    with arch_col2:
-        st.markdown(
-            """
-            #### Training Benchmark & Execution
-            - **Dataset:** Trained on the **UIEB (Underwater Image Enhancement Benchmark)** dataset, comprising real-world underwater images paired with high-quality reference targets.
-            - **Learning Paradigm:** Supervised deep learning optimizing **Mean Squared Error (MSE)** loss with the **Adam** optimizer.
-            - **Framework:** Developed with **TensorFlow / Keras** in modern `.keras` format.
-            - **Inference Profile:** Lightweight CPU-compatible inference, requiring no specialized GPU or external cloud APIs.
+            #### Baseline Autoencoder Architecture (v1)
+            - **Resolution:** $128 \\times 128$ processing resolution.
+            - **Topology:** Sequential Conv2D and MaxPooling2D encoder down to a bottleneck, followed by UpSampling2D decoder blocks.
+            - **Output Layer:** Final Conv2D with Sigmoid activation ($[0.0, 1.0]$).
+            - **Loss Function:** Mean Squared Error (MSE) loss with Adam optimizer.
             """
         )
 
@@ -686,4 +745,3 @@ st.markdown(
     """,
     unsafe_allow_html=True,
 )
-

@@ -26,7 +26,7 @@ desktop.ini
 *.swp
 *.swo
 
-# Datasets and training artifacts
+# Datasets (do not commit raw UIEB datasets)
 data/
 dataset/
 datasets/
@@ -34,6 +34,6 @@ raw_images/
 reference_images/
 UIEB/
 
-# Keep the trained model explicitly tracked
+# Keep both trained model weight files explicitly tracked
 !underwater_dehazing.keras
-
+!underwater_dehazing_v2.keras

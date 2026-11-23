@@ -6,7 +6,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](LICENSE)
 
 > **Bringing Clarity to the Underwater World.**  
-> An end-to-end computer vision and deep learning web application that restores low-visibility, color-distorted, and hazy underwater photographs using an Encoder-Decoder Convolutional Neural Network (CNN).
+> An end-to-end computer vision and deep learning web application that restores low-visibility, color-distorted, and hazy underwater photographs using an advanced Residual U-Net Convolutional Neural Network (CNN).
 
 ---
 
@@ -16,14 +16,15 @@
 - [Problem Statement](#problem-statement)
 - [Proposed Solution](#proposed-solution)
 - [Key Features](#key-features)
-- [Technology Stack](#technology-stack)
+- [Model Architecture & Comparison (v2 vs v1)](#model-architecture--comparison-v2-vs-v1)
 - [Dataset Description](#dataset-description)
-- [Model Architecture & Specifications](#model-architecture--specifications)
+- [Technology Stack](#technology-stack)
 - [Application Workflow](#application-workflow)
 - [Project Folder Structure](#project-folder-structure)
 - [Installation Instructions](#installation-instructions)
 - [Local Execution Instructions](#local-execution-instructions)
 - [Streamlit Community Cloud Deployment](#streamlit-community-cloud-deployment)
+- [Will GitHub Changes Reflect on Deployed Website?](#will-github-changes-reflect-on-the-deployed-website)
 - [Model Limitations](#model-limitations)
 - [Future Improvements](#future-improvements)
 - [License](#license)
@@ -32,124 +33,75 @@
 
 ## Project Overview
 
-**AquaClear AI** is a production-ready, interactive web application built with Streamlit and TensorFlow/Keras. It uses a trained deep Convolutional Neural Network (CNN) to enhance underwater imagery compromised by light attenuation and water turbidity. The application runs lightweight, CPU-compatible inference with zero dependence on external cloud APIs or proprietary keys, providing users with instant side-by-side visual comparisons and one-click image export.
+**AquaClear AI** is a production-ready web application built with Streamlit and TensorFlow/Keras. It uses a trained deep Convolutional Neural Network to enhance underwater imagery degraded by light absorption, color attenuation, and water turbidity.
+
+The application features **AquaClear v2**, an advanced **Residual U-Net** operating at **$256 \times 256$ resolution** with multi-scale skip connections, while maintaining seamless backward compatibility with the baseline **v1 Autoencoder**.
 
 ---
 
 ## Problem Statement
 
-Underwater photography presents severe optical challenges caused by the physical properties of the aquatic medium:
-1. **Wavelength-Dependent Light Absorption:** Red light has the longest wavelength and is rapidly attenuated within the first 3 to 5 meters of water depth, leaving underwater images dominated by heavy blue and green tints.
-2. **Forward and Backward Scattering:** Suspended particles, phytoplankton, and minerals (marine snow) cause Rayleigh and Mie scattering, resulting in low contrast, veil haze, and blurred edges.
-3. **Non-Uniform Illumination:** Natural sunlight dims exponentially with depth, creating dark, shadowy regions and inconsistent brightness.
-
-Conventional digital filters and global histogram adjustments frequently amplify noise or introduce unnatural artifacts. A data-driven deep learning approach is required to systematically learn the inverse mapping of underwater optical degradation.
+Underwater photography faces severe optical physics degradation:
+1. **Wavelength-Dependent Light Absorption:** Red light has the longest wavelength and is absorbed within the first 3 to 5 meters of depth, leaving photographs dominated by severe cyan/green hues.
+2. **Forward and Backward Scattering:** Suspended marine particles cause Rayleigh and Mie scattering, blurring fine edges and introducing milky turbidity haze.
+3. **Loss of Contrast and Dynamic Range:** Light diminishes rapidly with depth, obscuring benthic fauna and reef structures.
 
 ---
 
 ## Proposed Solution
 
-AquaClear AI deploys an **Encoder-Decoder Convolutional Neural Network** trained on paired real-world underwater images. The network maps degraded images to clear, color-balanced reference targets by:
-- Preserving spatial scene geometry through convolutional feature extraction.
-- Mitigating dominant greenish/bluish color casts.
-- Enhancing dynamic range and local contrast across obscured underwater scenes.
-- Running inference entirely on CPU in fractions of a second, wrapped in an ocean-themed, responsive user interface.
+AquaClear AI restores underwater captures using deep residual learning:
+- **Skip Connections:** Concatenates encoder feature maps directly into decoder blocks, preventing loss of fine edges and textures.
+- **Residual Formulation ($I_{\text{out}} = I_{\text{in}} + \Delta I$):** The network directly learns the additive color and contrast correction field $\Delta I$, preserving scene identity without distorting clean areas.
+- **Composite Perceptual Loss:** Trained with a multi-objective loss combining L1 pixel difference, structural similarity (SSIM), Sobel gradient edge preservation, and color constancy.
+
+---
+
+## Model Architecture & Comparison (v2 vs v1)
+
+| Feature | AquaClear v2 (Active Default) | AquaClear v1 (Baseline) |
+|---|---|---|
+| **Model File** | `underwater_dehazing_v2.keras` | `underwater_dehazing.keras` |
+| **Architecture** | **Residual U-Net** with Skip Connections | Convolutional Autoencoder (Encoder-Decoder) |
+| **Inference Resolution** | **$256 \times 256 \times 3$** (4x spatial pixel density) | $128 \times 128 \times 3$ |
+| **Formulation** | Residual correction: $I_{\text{in}} + \text{Conv2D}(\Delta I)$ | Direct pixel reconstruction: $\text{Conv2D} \rightarrow \text{Sigmoid}$ |
+| **Training Loss** | $\mathcal{L}_{\text{pixel}} + 0.2\,\mathcal{L}_{\text{SSIM}} + 0.05\,\mathcal{L}_{\text{Sobel}} + 0.05\,\mathcal{L}_{\text{color}}$ | Mean Squared Error (MSE) |
+| **Edge Fidelity** | High (preserved via skip connections + Sobel loss) | Moderate |
+| **Model Size** | ~1.1 MB (266k parameters) | ~2.3 MB |
 
 ---
 
 ## Key Features
 
-- **Single-Click Dehazing:** Fast, automated underwater image enhancement via a trained CNN.
-- **Side-by-Side Comparison:** Interactive visual evaluation of the raw input versus the enhanced output.
-- **Resolution Preservation:** Automatically stores original image dimensions and rescales the enhanced output back to the original canvas size.
-- **Inference Telemetry:** Measures and displays image dimensions and inference latency in real time without fabricated metrics.
-- **Direct Export:** Instant download of enhanced images in lossless PNG format.
-- **Stateful Interaction:** Streamlit session state prevents UI reset loops when clicking the download button.
-- **Ocean-Themed Modern UI:** Glassmorphism card styling, responsive columns, deep ocean palette (`#07162c`), and cyan accents (`#00f2fe`).
-- **Defensive Error Handling:** Friendly notifications for missing model weights, corrupted files, unsupported formats, or runtime exceptions.
-- **Self-Contained & Private:** No external API keys, zero network telemetry, runs completely on local CPU or hosted servers.
-
----
-
-## Technology Stack
-
-| Component | Technology | Description |
-|---|---|---|
-| **Language** | Python 3.11 | Core runtime environment |
-| **Web Framework** | Streamlit | Responsive, stateful frontend and application server |
-| **Deep Learning** | TensorFlow / Keras | CNN model loading (`compile=False`) and CPU inference |
-| **Scientific Computing** | NumPy | Multidimensional array transformations and normalization |
-| **Image Processing** | Pillow (PIL) | High-fidelity image decoding, format validation, and resampling |
-| **UI Styling** | Custom CSS / HTML | Glassmorphism, ocean gradients, and responsive layouts |
-| **Version Control** | Git & GitHub | Source tracking and continuous deployment integration |
-| **Cloud Hosting** | Streamlit Community Cloud | Public deployment platform |
+- **Dual-Model Support:** Ships with the high-resolution **v2 Residual U-Net** by default, with an interactive sidebar switcher to test and compare against **v1**.
+- **Higher Resolution ($256 \times 256$):** Delivers four times the feature density of the baseline model for sharper output.
+- **EXIF Auto-Orientation:** Automatically corrects orientation tags for smartphone and digital camera photos.
+- **Side-by-Side Comparison:** Interactive visual inspection of raw inputs versus AI-enhanced visuals.
+- **Real-Time Telemetry:** Displays original canvas dimensions, active model name, and exact inference latency without fabricated metrics.
+- **Stateful Export:** Streamlit session state ensures that clicking the "Download Enhanced Image" button never clears generated output.
+- **Ocean-Themed Modern UI:** Deep ocean palette (`#07162c`), glowing cyan accents (`#00f2fe`), glassmorphism cards, and responsive layout.
+- **Self-Contained & CPU Compatible:** No GPU required for inference, zero external API keys.
 
 ---
 
 ## Dataset Description
 
-The underlying CNN was trained using the **UIEB (Underwater Image Enhancement Benchmark)** dataset:
-- **Composition:** 890 real-world underwater raw images paired with high-quality reference images evaluated by human observers.
-- **Diversity:** Captures diverse marine environments, including deep oceanic blues, coastal turbid greens, low-light benthic settings, and coral reefs.
-- **Objective:** Supervised pixel-to-pixel reconstruction minimizing Mean Squared Error (MSE) loss between the degraded inputs and clear targets.
+Trained on the **UIEB (Underwater Image Enhancement Benchmark)** dataset:
+- **890 real-world underwater images** paired with high-quality reference targets evaluated by human observers.
+- Covers diverse underwater environments (deep ocean blues, coastal turbid greens, low-light benthic settings).
+- Evaluation splits reserved strictly for held-out validation.
 
 ---
 
-## Model Architecture & Specifications
+## Technology Stack
 
-The trained model (`underwater_dehazing.keras`) is a symmetric **Convolutional Autoencoder (Encoder-Decoder)**:
-
-```
-Input: (128, 128, 3) [Normalized RGB: 0.0 to 1.0]
-  │
-  ├── [Conv2D + ReLU] ─────────── Extract low-level spatial features
-  ├── [MaxPooling2D]  ─────────── Spatial downsampling (64 x 64)
-  ├── [Conv2D + ReLU] ─────────── Capture intermediate turbidity features
-  ├── [MaxPooling2D]  ─────────── Spatial downsampling (32 x 32)
-  ├── [Conv2D + ReLU] ─────────── Bottleneck: Latent underwater representation
-  ├── [UpSampling2D]  ─────────── Spatial upsampling (64 x 64)
-  ├── [Conv2D + ReLU] ─────────── Reconstruct color & edge representations
-  ├── [UpSampling2D]  ─────────── Spatial upsampling (128 x 128)
-  ├── [Conv2D + ReLU] ─────────── Refine color constancy
-  └── [Conv2D + Sigmoid] ──────── Output normalized RGB values: [0.0, 1.0]
-  │
-Output: (128, 128, 3)
-```
-
-### Model Specifications Summary
-
-- **Input Dimensions:** `(128, 128, 3)`
-- **Output Dimensions:** `(128, 128, 3)`
-- **Color Mode:** RGB
-- **Input Normalization:** Pixel values scaled to `[0.0, 1.0]` (float32)
-- **Output Activation:** Sigmoid (`[0.0, 1.0]`)
-- **Loss Function:** Mean Squared Error (MSE)
-- **Optimizer:** Adam
-- **Format:** Native Keras 3 zip format (`.keras`)
-- **Model File:** `underwater_dehazing.keras`
-
----
-
-## Application Workflow
-
-```mermaid
-flowchart TD
-    A["User Uploads Image (JPG/PNG)"] --> B["Image Integrity Check & Convert to RGB"]
-    B --> C["Record Original Dimensions (W × H)"]
-    C --> D["Resize to 128 × 128 & Cast to float32"]
-    D --> E["Normalize Pixels (/ 255.0) & Add Batch Dimension"]
-    E --> F["Feedforward through CNN Model (underwater_dehazing.keras)"]
-    F --> G["Postprocess: Denormalize (* 255), Clip [0, 255], uint8 RGB"]
-    G --> H["Rescale to Original Dimensions (W × H) via Lanczos"]
-    H --> I["Display Side-by-Side Comparison & Latency Metric"]
-    I --> J["User Downloads Enhanced PNG / Resets Application"]
-```
-
-1. **Upload:** User provides a JPG, JPEG, or PNG file.
-2. **Preprocessing:** PIL validates file integrity, converts to RGB mode, caches original canvas dimensions, resizes to `(128, 128)`, converts to float32 array, normalizes by `255.0`, and expands batch dimension to `(1, 128, 128, 3)`.
-3. **Inference:** Pre-cached Keras model executes a forward pass on CPU.
-4. **Postprocessing:** Squeezes batch dimension, multiplies by `255.0`, clips to `[0, 255]`, casts to `uint8`, and resizes to original dimensions via high-quality Lanczos resampling.
-5. **Display & Export:** Visual results and processing time are rendered, and the user can download the enhanced image.
+- **Python 3.11**
+- **Streamlit** (UI & session state management)
+- **TensorFlow / Keras** (CPU inference, compile=False)
+- **NumPy** (Array transformations and normalization)
+- **Pillow** (Image decoding, EXIF transpose, Lanczos resampling)
+- **HTML & Custom CSS** (Glassmorphism ocean design)
+- **Git & GitHub** (Version control and continuous deployment)
 
 ---
 
@@ -159,42 +111,42 @@ flowchart TD
 Underwater-Dehazing/
 │
 ├── .streamlit/
-│   └── config.toml               # Streamlit ocean theme & server configuration
+│   └── config.toml                  # Streamlit ocean theme & server configuration
 │
-├── underwater_dehazing.keras      # Pre-trained CNN model weights
-├── app.py                         # Streamlit UI, session state, and layout
-├── utils.py                       # Model loading, validation, pre/postprocessing
-├── requirements.txt               # Locked production dependencies
-├── README.md                      # Comprehensive project documentation
-└── .gitignore                     # Git exclusion rules (keeps .keras tracked)
+├── underwater_dehazing_v2.keras     # AquaClear v2 Residual U-Net model (Default)
+├── underwater_dehazing.keras        # AquaClear v1 Autoencoder model
+├── training/                        # Training scripts & reproducible Jupyter notebook
+│   ├── UIEB_improved.ipynb
+│   ├── cell_0.py ... cell_6.py
+│   └── build_notebook.py
+│
+├── app.py                            # Streamlit frontend & interactive comparison
+├── utils.py                          # Dual-model loading, preprocessing & postprocessing
+├── requirements.txt                  # Production dependencies
+├── README.md                         # Project documentation
+└── .gitignore                        # Git exclusion rules (tracks both .keras models)
 ```
 
 ---
 
 ## Installation Instructions
 
-### Prerequisites
-
-- **Operating System:** Windows, macOS, or Linux
-- **Python:** Version 3.11 recommended
-- **Git:** Installed on local machine
-
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/<your-username>/Underwater-Dehazing.git
+git clone https://github.com/Deepak2326/Underwater-Dehazing.git
 cd Underwater-Dehazing
 ```
 
-### 2. Create a Virtual Environment
+### 2. Create and Activate Virtual Environment
 
-On Windows:
-```bash
+**Windows:**
+```powershell
 python -m venv venv
-venv\Scripts\activate
+.\venv\Scripts\Activate.ps1
 ```
 
-On macOS / Linux:
+**macOS / Linux:**
 ```bash
 python3 -m venv venv
 source venv/bin/activate
@@ -211,75 +163,60 @@ pip install -r requirements.txt
 
 ## Local Execution Instructions
 
-With your virtual environment activated, launch the Streamlit application:
+With your virtual environment active, run:
 
 ```bash
 python -m streamlit run app.py
 ```
 
-The application will start and be accessible in your web browser at:
-
+Open your browser at:
 ```
 http://localhost:8501
 ```
-
-To stop the application, press `Ctrl + C` in your terminal.
 
 ---
 
 ## Streamlit Community Cloud Deployment
 
-Follow these steps to deploy AquaClear AI on Streamlit Community Cloud:
+To deploy on [share.streamlit.io](https://share.streamlit.io/):
 
-1. **Push to GitHub:**
-   Ensure all files (including `underwater_dehazing.keras` and `.streamlit/config.toml`) are committed and pushed to your GitHub repository:
+1. Commit and push the repository to GitHub:
    ```bash
    git add .
-   git commit -m "Deploy AquaClear AI underwater dehazing application"
-   git branch -M main
-   git remote add origin https://github.com/<your-username>/Underwater-Dehazing.git
-   git push -u origin main
+   git commit -m "Adopt AquaClear v2 Residual U-Net"
+   git push origin main
    ```
+2. Navigate to [share.streamlit.io](https://share.streamlit.io/) and log in with your GitHub account.
+3. Select your repository: `Deepak2326/Underwater-Dehazing`.
+4. Set Branch: `main`, Main file: `app.py`.
+5. Under Advanced settings, ensure Python is set to **3.11**.
+6. Click **Deploy!**.
 
-2. **Sign in to Streamlit Community Cloud:**
-   - Navigate to [https://share.streamlit.io/](https://share.streamlit.io/).
-   - Sign in with your GitHub account.
+---
 
-3. **Deploy New App:**
-   - Click **"New app"** (or **"Create app"**).
-   - Select your repository: `<your-username>/Underwater-Dehazing`.
-   - Set the Branch to: `main`.
-   - Set the Main file path to: `app.py`.
-   - Under **Advanced settings**, ensure Python version is set to **3.11**.
+## Will GitHub Changes Reflect on the Deployed Website?
 
-4. **Launch:**
-   - Click **"Deploy!"**.
-   - Streamlit Cloud will install the dependencies specified in `requirements.txt` and launch the app with a public URL (e.g., `https://aquaclear-ai.streamlit.app`).
+**Yes, absolutely!** 
+
+When your app is deployed on **Streamlit Community Cloud**:
+1. **Automatic Continuous Deployment (CD):** Streamlit Cloud listens to GitHub webhook events on the selected branch (`main`).
+2. **Instant Sync:** Whenever you run `git push origin main`, Streamlit Cloud detects the new commit, pulls the updated files (including `underwater_dehazing_v2.keras`, `app.py`, and `utils.py`), and automatically rebuilds/reloads the app.
+3. **Cache Invalidation:** Because the model file path has been updated and the app restarted, `@st.cache_resource` automatically loads the new v2 model.
+4. **Manual Trigger (if needed):** In case your app is sleeping or you want to force an immediate reload, go to your deployed URL, click the **Settings / Manage app** menu (three dots in the corner), and select **"Reboot app"** or **"Clear cache"**.
 
 ---
 
 ## Model Limitations
 
-- **Fixed CNN Resolution:** The CNN processes features at a fixed grid resolution of $128 \times 128$. While output interpolation restores the original image aspect ratio and dimensions, high-frequency fine details obscured by extreme turbidity cannot be synthetically invented.
-- **Reference-Free Evaluation:** No synthetic or fabricated PSNR/SSIM scores are displayed. In computer vision, reference-based metrics are scientifically valid only when comparing against a ground-truth reference image.
-- **Extreme Scattering:** Severe backscatter (such as thick particulate snow directly in front of the lens) or complete absence of natural light may yield partial color correction rather than total restoration.
-
----
-
-## Future Improvements
-
-- **Attention Mechanisms & Residual Dense Blocks:** Integrate spatial and channel attention (e.g., CBAM, RCAB) to preserve edge fidelity.
-- **High-Resolution Multi-Scale Processing:** Implement patch-based or progressive multi-scale inference ($256 \times 256$, $512 \times 512$) to improve high-frequency details.
-- **Dark Channel Prior (DCP) Fusion:** Blend optical physical priors (Underwater DCP) with learned CNN features for hybrid dehazing.
-- **Video Dehazing Pipeline:** Extend inference to underwater ROV video streams with temporal frame consistency.
+- **Synthetic Detail Boundary:** The model enhances visibility and color balance at a native $256 \times 256$ grid. While Lanczos resampling restores canvas dimensions, completely lost fine details obscured by thick particulate backscatter cannot be hallucinated.
+- **Reference-Free Evaluation:** No synthetic or fabricated PSNR/SSIM scores are displayed in real-time inference because ground-truth reference images do not exist for real-world user uploads.
 
 ---
 
 ## License
 
-This project is open-source and distributed under the [MIT License](LICENSE).
+This project is licensed under the [MIT License](LICENSE).
 
 ---
 
 **AquaClear AI** | *Powered by Deep Learning & Computer Vision*
-
