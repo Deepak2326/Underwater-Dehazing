@@ -1,222 +1,99 @@
-# AquaClear AI – Underwater Image Dehazing Using CNN
+# AquaClear AI · Underwater Image Dehazing
 
-[![Streamlit](https://img.shields.io/badge/Streamlit-FF4B4B?style=for-the-badge&logo=Streamlit&logoColor=white)](https://streamlit.io/)
-[![TensorFlow](https://img.shields.io/badge/TensorFlow-FF6F00?style=for-the-badge&logo=tensorflow&logoColor=white)](https://www.tensorflow.org/)
-[![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](LICENSE)
+AquaClear AI is a Streamlit app that uses convolutional neural networks to reduce haze and correct color casts in underwater photographs. Upload a photo, compare the enhanced image with the original, and download the result as a PNG.
 
-> **Bringing Clarity to the Underwater World.**  
-> An end-to-end computer vision and deep learning web application that restores low-visibility, color-distorted, and hazy underwater photographs using an advanced Residual U-Net Convolutional Neural Network (CNN).
+Two trained Keras models are included. You can run both locally on a CPU without downloading the training dataset.
 
----
+[Explore the models](#models) · [Run locally](#run-locally) · [Train in Google Colab](#train-in-google-colab)
 
-## Table of Contents
+## Models
 
-- [Project Overview](#project-overview)
-- [Problem Statement](#problem-statement)
-- [Proposed Solution](#proposed-solution)
-- [Key Features](#key-features)
-- [Model Architecture & Comparison (v2 vs v1)](#model-architecture--comparison-v2-vs-v1)
-- [Dataset Description](#dataset-description)
-- [Technology Stack](#technology-stack)
-- [Application Workflow](#application-workflow)
-- [Project Folder Structure](#project-folder-structure)
-- [Installation Instructions](#installation-instructions)
-- [Local Execution Instructions](#local-execution-instructions)
-- [Streamlit Community Cloud Deployment](#streamlit-community-cloud-deployment)
-- [Will GitHub Changes Reflect on Deployed Website?](#will-github-changes-reflect-on-the-deployed-website)
-- [Model Limitations](#model-limitations)
-- [Future Improvements](#future-improvements)
-- [License](#license)
+| Model | Architecture | App input size | Model file |
+| --- | --- | --- | --- |
+| **AquaClear v2** (default) | Residual U-Net | 256 × 256 RGB | [underwater_dehazing_v2.keras](underwater_dehazing_v2.keras) |
+| **AquaClear v1** | Convolutional autoencoder | 128 × 128 RGB | [underwater_dehazing.keras](underwater_dehazing.keras) |
 
----
+**v2** learns a correction that it adds to the input image. Skip connections pass features from the encoder to the decoder, helping retain boundaries and textures. Its training loss combines pixel error, structural similarity, edge differences, and color differences.
 
-## Project Overview
+**v1** compresses the image into a smaller representation and reconstructs it through upsampling and convolution. It serves as a baseline for comparing the two approaches.
 
-**AquaClear AI** is a production-ready web application built with Streamlit and TensorFlow/Keras. It uses a trained deep Convolutional Neural Network to enhance underwater imagery degraded by light absorption, color attenuation, and water turbidity.
+## Run locally
 
-The application features **AquaClear v2**, an advanced **Residual U-Net** operating at **$256 \times 256$ resolution** with multi-scale skip connections, while maintaining seamless backward compatibility with the baseline **v1 Autoencoder**.
-
----
-
-## Problem Statement
-
-Underwater photography faces severe optical physics degradation:
-1. **Wavelength-Dependent Light Absorption:** Red light has the longest wavelength and is absorbed within the first 3 to 5 meters of depth, leaving photographs dominated by severe cyan/green hues.
-2. **Forward and Backward Scattering:** Suspended marine particles cause Rayleigh and Mie scattering, blurring fine edges and introducing milky turbidity haze.
-3. **Loss of Contrast and Dynamic Range:** Light diminishes rapidly with depth, obscuring benthic fauna and reef structures.
-
----
-
-## Proposed Solution
-
-AquaClear AI restores underwater captures using deep residual learning:
-- **Skip Connections:** Concatenates encoder feature maps directly into decoder blocks, preventing loss of fine edges and textures.
-- **Residual Formulation ($I_{\text{out}} = I_{\text{in}} + \Delta I$):** The network directly learns the additive color and contrast correction field $\Delta I$, preserving scene identity without distorting clean areas.
-- **Composite Perceptual Loss:** Trained with a multi-objective loss combining L1 pixel difference, structural similarity (SSIM), Sobel gradient edge preservation, and color constancy.
-
----
-
-## Model Architecture & Comparison (v2 vs v1)
-
-| Feature | AquaClear v2 (Active Default) | AquaClear v1 (Baseline) |
-|---|---|---|
-| **Model File** | `underwater_dehazing_v2.keras` | `underwater_dehazing.keras` |
-| **Architecture** | **Residual U-Net** with Skip Connections | Convolutional Autoencoder (Encoder-Decoder) |
-| **Inference Resolution** | **$256 \times 256 \times 3$** (4x spatial pixel density) | $128 \times 128 \times 3$ |
-| **Formulation** | Residual correction: $I_{\text{in}} + \text{Conv2D}(\Delta I)$ | Direct pixel reconstruction: $\text{Conv2D} \rightarrow \text{Sigmoid}$ |
-| **Training Loss** | $\mathcal{L}_{\text{pixel}} + 0.2\,\mathcal{L}_{\text{SSIM}} + 0.05\,\mathcal{L}_{\text{Sobel}} + 0.05\,\mathcal{L}_{\text{color}}$ | Mean Squared Error (MSE) |
-| **Edge Fidelity** | High (preserved via skip connections + Sobel loss) | Moderate |
-| **Model Size** | ~1.1 MB (266k parameters) | ~2.3 MB |
-
----
-
-## Key Features
-
-- **Dual-Model Support:** Ships with the high-resolution **v2 Residual U-Net** by default, with an interactive sidebar switcher to test and compare against **v1**.
-- **Higher Resolution ($256 \times 256$):** Delivers four times the feature density of the baseline model for sharper output.
-- **EXIF Auto-Orientation:** Automatically corrects orientation tags for smartphone and digital camera photos.
-- **Side-by-Side Comparison:** Interactive visual inspection of raw inputs versus AI-enhanced visuals.
-- **Real-Time Telemetry:** Displays original canvas dimensions, active model name, and exact inference latency without fabricated metrics.
-- **Stateful Export:** Streamlit session state ensures that clicking the "Download Enhanced Image" button never clears generated output.
-- **Ocean-Themed Modern UI:** Deep ocean palette (`#07162c`), glowing cyan accents (`#00f2fe`), glassmorphism cards, and responsive layout.
-- **Self-Contained & CPU Compatible:** No GPU required for inference, zero external API keys.
-
----
-
-## Dataset Description
-
-Trained on the **UIEB (Underwater Image Enhancement Benchmark)** dataset:
-- **890 real-world underwater images** paired with high-quality reference targets evaluated by human observers.
-- Covers diverse underwater environments (deep ocean blues, coastal turbid greens, low-light benthic settings).
-- Evaluation splits reserved strictly for held-out validation.
-
----
-
-## Technology Stack
-
-- **Python 3.11**
-- **Streamlit** (UI & session state management)
-- **TensorFlow / Keras** (CPU inference, compile=False)
-- **NumPy** (Array transformations and normalization)
-- **Pillow** (Image decoding, EXIF transpose, Lanczos resampling)
-- **HTML & Custom CSS** (Glassmorphism ocean design)
-- **Git & GitHub** (Version control and continuous deployment)
-
----
-
-## Project Folder Structure
-
-```text
-Underwater-Dehazing/
-│
-├── .streamlit/
-│   └── config.toml                  # Streamlit ocean theme & server configuration
-│
-├── underwater_dehazing_v2.keras     # AquaClear v2 Residual U-Net model (Default)
-├── underwater_dehazing.keras        # AquaClear v1 Autoencoder model
-├── training/                        # Training scripts & reproducible Jupyter notebook
-│   ├── UIEB_improved.ipynb
-│   ├── cell_0.py ... cell_6.py
-│   └── build_notebook.py
-│
-├── app.py                            # Streamlit frontend & interactive comparison
-├── utils.py                          # Dual-model loading, preprocessing & postprocessing
-├── requirements.txt                  # Production dependencies
-├── README.md                         # Project documentation
-└── .gitignore                        # Git exclusion rules (tracks both .keras models)
-```
-
----
-
-## Installation Instructions
-
-### 1. Clone the Repository
+Use Git and Python 3.11. Clone the repository and create a virtual environment.
 
 ```bash
 git clone https://github.com/Deepak2326/Underwater-Dehazing.git
 cd Underwater-Dehazing
+python -m venv .venv
 ```
 
-### 2. Create and Activate Virtual Environment
+Activate the environment with the command for your shell.
 
-**Windows:**
-```powershell
-python -m venv venv
-.\venv\Scripts\Activate.ps1
-```
+| Shell | Command |
+| --- | --- |
+| Windows PowerShell | `.\.venv\Scripts\Activate.ps1` |
+| Windows Command Prompt | `.venv\Scripts\activate.bat` |
+| macOS or Linux | `source .venv/bin/activate` |
 
-**macOS / Linux:**
-```bash
-python3 -m venv venv
-source venv/bin/activate
-```
-
-### 3. Install Dependencies
+Install the dependencies and launch the app from the repository root.
 
 ```bash
-pip install --upgrade pip
-pip install -r requirements.txt
-```
-
----
-
-## Local Execution Instructions
-
-With your virtual environment active, run:
-
-```bash
+python -m pip install -r requirements.txt
 python -m streamlit run app.py
 ```
 
-Open your browser at:
-```
-http://localhost:8501
-```
+Open [localhost:8501](http://localhost:8501) or the local URL printed in your terminal.
 
----
+## Enhance a photo
 
-## Streamlit Community Cloud Deployment
+1. In the sidebar, leave **Active Model** set to **AquaClear v2**.
+2. Upload a JPG, JPEG, or PNG file up to 50 MB.
+3. Select **Enhance Image**. Review the original and enhanced photos side by side, along with the processing time.
+4. Select **Download Enhanced Image** to save the PNG. For example, uploading `reef.jpg` with v2 produces `aquaclear_v2_reef.png`.
+5. Switch to **AquaClear v1** and run **Enhance Image** again to compare the same photo. Look at edges, shadow detail, and color shifts in both results.
 
-To deploy on [share.streamlit.io](https://share.streamlit.io/):
+### How image size affects the result
 
-1. Commit and push the repository to GitHub:
-   ```bash
-   git add .
-   git commit -m "Adopt AquaClear v2 Residual U-Net"
-   git push origin main
-   ```
-2. Navigate to [share.streamlit.io](https://share.streamlit.io/) and log in with your GitHub account.
-3. Select your repository: `Deepak2326/Underwater-Dehazing`.
-4. Set Branch: `main`, Main file: `app.py`.
-5. Under Advanced settings, ensure Python is set to **3.11**.
-6. Click **Deploy!**.
+The app checks the image, applies EXIF orientation, converts it to RGB, and scales pixel values to the range [0, 1]. It resizes the photo to the selected model's square input size before inference. After prediction, it clips the output values and uses Lanczos resampling to return the image to its original dimensions.
 
----
+A 4000 × 3000 photo therefore downloads at 4000 × 3000, even though v2 processed it at 256 × 256. Fine textures may soften, and colors are estimates. Keep the original photo for reference.
 
-## Will GitHub Changes Reflect on the Deployed Website?
+## Train in Google Colab
 
-**Yes, absolutely!** 
+[Open the v2 notebook in Colab](https://colab.research.google.com/github/Deepak2326/Underwater-Dehazing/blob/main/training/UIEB_improved.ipynb) or download [UIEB_improved.ipynb](training/UIEB_improved.ipynb).
 
-When your app is deployed on **Streamlit Community Cloud**:
-1. **Automatic Continuous Deployment (CD):** Streamlit Cloud listens to GitHub webhook events on the selected branch (`main`).
-2. **Instant Sync:** Whenever you run `git push origin main`, Streamlit Cloud detects the new commit, pulls the updated files (including `underwater_dehazing_v2.keras`, `app.py`, and `utils.py`), and automatically rebuilds/reloads the app.
-3. **Cache Invalidation:** Because the model file path has been updated and the app restarted, `@st.cache_resource` automatically loads the new v2 model.
-4. **Manual Trigger (if needed):** In case your app is sleeping or you want to force an immediate reload, go to your deployed URL, click the **Settings / Manage app** menu (three dots in the corner), and select **"Reboot app"** or **"Clear cache"**.
+The notebook uses paired images from the Underwater Image Enhancement Benchmark (UIEB). Supply the dataset separately in Google Drive.
 
----
+| Google Drive location | Contents |
+| --- | --- |
+| `MyDrive/UIEB/raw/` | Original underwater photographs |
+| `MyDrive/UIEB/reference/` | Corresponding enhanced reference images |
+| `MyDrive/underwater_dehazing.keras` | Optional v1 model for comparison |
+| `MyDrive/UIEB/aquaclear_v2/` | Output folder created by the notebook |
 
-## Model Limitations
+1. Arrange at least 100 matching pairs. Each pair must share a filename stem and image dimensions. For example, `raw/reef_01.jpg` pairs with `reference/reef_01.png`.
+2. Select a GPU runtime in Colab, run the first cell, and authorize Google Drive access.
+3. Run the remaining cells in order. The notebook checks the pairs, removes duplicate inputs, and prepares training, validation, and test splits.
+4. Train for up to 80 epochs with a batch size of 8. The notebook uses early stopping and restores the checkpoint with the highest validation PSNR.
+5. Review the evaluation files before replacing the bundled v2 model. The export cell saves `underwater_dehazing_v2.keras` and verifies that reloading it reproduces the model's output on a test input.
 
-- **Synthetic Detail Boundary:** The model enhances visibility and color balance at a native $256 \times 256$ grid. While Lanczos resampling restores canvas dimensions, completely lost fine details obscured by thick particulate backscatter cannot be hallucinated.
-- **Reference-Free Evaluation:** No synthetic or fabricated PSNR/SSIM scores are displayed in real-time inference because ground-truth reference images do not exist for real-world user uploads.
+### Evaluate the model
 
----
+The notebook compares the raw input and v2 output against reference images on the test split. It includes v1 when the optional model is present. **PSNR** measures pixel-level reconstruction quality, while **SSIM** measures structural similarity. Higher values indicate closer agreement with the reference for both metrics.
 
-## License
+| Output | What to inspect |
+| --- | --- |
+| `evaluation.json` | Test metrics for the input and available models |
+| `test_comparison.png` | Visual examples from the test split |
+| `training.csv` | Training and validation metrics by epoch |
+| `splits.json` | Image assignments for each split |
 
-This project is licensed under the [MIT License](LICENSE).
+The repository includes the evaluation code but no saved benchmark results.
 
----
+## Project files
 
-**AquaClear AI** | *Powered by Deep Learning & Computer Vision*
+- [app.py](app.py) builds the Streamlit interface, manages model selection, and handles downloads.
+- [utils.py](utils.py) loads Keras models and handles image validation, preprocessing, inference, and resizing with Pillow and NumPy.
+- [requirements.txt](requirements.txt) lists the dependencies for local inference.
+- [training/](training/) contains the Colab notebook and supporting Python scripts.
+- [.streamlit/config.toml](.streamlit/config.toml) sets the theme, upload limit, and server options.
